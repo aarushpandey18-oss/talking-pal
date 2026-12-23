@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Talking Pal</title>
+<meta name="claude:search" content="A friendly AI chat assistant that answers with emojis, reads its replies aloud, searches the web for current facts, and keeps a library of saved conversations. Monochrome Apple-style liquid glass interface with a bouncing mascot loader and smooth animations.">
+<style>
+:root{--bg:#f2f2f4;--text:#1c1c1e;--muted:#8e8e93;--accent:#2c2c2e;--accent-ink:#fff;--border:rgba(0,0,0,.08);--glass:rgba(255,255,255,.55);--glass-strong:rgba(255,255,255,.8);--edge:rgba(255,255,255,.85);--shadow:0 10px 30px rgba(0,0,0,.08);--blob:rgba(0,0,0,.05);color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--text:#f2f2f7;--muted:#8e8e93;--accent:#e5e5ea;--accent-ink:#1c1c1e;--border:rgba(255,255,255,.1);--glass:rgba(58,58,60,.4);--glass-strong:rgba(58,58,60,.62);--edge:rgba(255,255,255,.14);--shadow:0 12px 32px rgba(0,0,0,.5);--blob:rgba(255,255,255,.05);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#000;--text:#f2f2f7;--muted:#8e8e93;--accent:#e5e5ea;--accent-ink:#1c1c1e;--border:rgba(255,255,255,.1);--glass:rgba(58,58,60,.4);--glass-strong:rgba(58,58,60,.62);--edge:rgba(255,255,255,.14);--shadow:0 12px 32px rgba(0,0,0,.5);--blob:rgba(255,255,255,.05);color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{position:relative;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;filter:blur(30px);background:radial-gradient(circle at 22% 24%,var(--blob),transparent 42%),radial-gradient(circle at 78% 60%,var(--blob),transparent 44%);animation:drift 24s ease-in-out infinite alternate}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+button{font:inherit;transition:transform .35s cubic-bezier(.22,1,.36,1),background-color .35s ease,box-shadow .35s ease,color .35s ease}
+button:active{transform:scale(.94)}
+button:disabled{opacity:.4;cursor:default}
+
+/* Loader: the mascot enters, bounces, squashes, bounces, comes forward, rolls, then the splash dissolves */
+#splash{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--bg);transition:opacity .4s ease,filter .4s ease,transform .4s ease}
+#splash.out{opacity:0;filter:blur(10px);transform:scale(1.03);pointer-events:none}
+#splash[hidden]{display:none}
+.stage{width:170px;height:170px;overflow:visible}
+.eye{transform-box:fill-box;transform-origin:center;animation:blink 4s ease-in-out 1.4s infinite}
+.smile{stroke-dasharray:1;stroke-dashoffset:0;animation:draw .5s cubic-bezier(.22,1,.36,1) .5s both}
+.word{font-size:22px;font-weight:600;letter-spacing:-.02em;animation:rise .7s cubic-bezier(.22,1,.36,1) 1.1s both}
+
+/* Liquid glass surfaces */
+header,form,.ai,.ib,.panel{background:var(--glass);-webkit-backdrop-filter:blur(28px) saturate(140%);backdrop-filter:blur(28px) saturate(140%);border:1px solid var(--edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),var(--shadow)}
+header{position:relative;z-index:2;margin:8px 10px 0;border-radius:24px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between}
+h1{font-size:17px;font-weight:600;margin:0;letter-spacing:-.01em}
+h1.talk{animation:bob .5s ease-in-out infinite alternate}
+.tools{display:flex;gap:8px}
+.ib{width:36px;height:36px;border-radius:50%;color:var(--text);font-size:16px;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center}
+
+#log{flex:1;overflow-y:auto;padding:18px 14px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch;scroll-behavior:smooth}
+.msg{max-width:82%;padding:10px 15px;border-radius:20px;white-space:pre-wrap;overflow-wrap:anywhere;animation:in .55s cubic-bezier(.22,1,.36,1) both}
+.user{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:7px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.ai{align-self:flex-start;border-bottom-left-radius:7px;background:var(--glass-strong)}
+.thinking{color:var(--muted)}
+.thinking i{display:inline-block;width:7px;height:7px;margin:0 3px;border-radius:50%;background:var(--muted);animation:bounce 1.1s ease-in-out infinite}
+.thinking i:nth-child(2){animation-delay:.15s}
+.thinking i:nth-child(3){animation-delay:.3s}
+.has-code{max-width:94%}
+.code{width:100%;margin:8px 0 4px;border-radius:14px;overflow:hidden;background:#1c1c1e;color:#f2f2f7;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.code-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;font-size:12px;color:#98989f}
+.copy{border:0;background:rgba(255,255,255,.16);color:#f2f2f7;font:inherit;font-size:12px;padding:4px 12px;border-radius:999px;cursor:pointer}
+.code pre{margin:0;padding:4px 12px 12px;overflow-x:auto;white-space:pre;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.code code{font:inherit}
+.src{align-self:flex-start;max-width:82%;display:flex;flex-direction:column;gap:4px;font-size:13px;padding-left:8px;animation:in .5s cubic-bezier(.22,1,.36,1) .1s both}
+.src a{color:var(--text);text-decoration:underline;text-decoration-color:var(--muted);overflow-wrap:anywhere}
+.empty{margin:auto;text-align:center;color:var(--muted);padding:24px;max-width:300px;animation:in .8s cubic-bezier(.22,1,.36,1) both}
+.empty strong{display:block;font-size:24px;font-weight:600;color:var(--text);margin-bottom:6px;letter-spacing:-.02em}
+#status{min-height:20px;font-size:13px;color:var(--muted);padding:0 20px}
+
+form{position:relative;z-index:2;display:flex;gap:6px;align-items:flex-end;margin:6px 10px 12px;padding:6px;border-radius:28px;transition:box-shadow .4s cubic-bezier(.22,1,.36,1)}
+form:focus-within{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),var(--shadow),0 0 0 3px var(--border)}
+textarea{flex:1;resize:none;border:0;padding:9px 12px;font:inherit;font-size:16px;background:transparent;color:var(--text);max-height:120px;outline:none;transition:height .2s ease}
+textarea::placeholder{color:var(--muted)}
+.round{width:40px;height:40px;border-radius:50%;border:0;flex:none;font-size:19px;cursor:pointer;background:var(--accent);color:var(--accent-ink);box-shadow:0 4px 12px rgba(0,0,0,.15)}
+
+/* Library sheet */
+#library{position:fixed;inset:0;z-index:15;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.2);opacity:0;transition:opacity .45s cubic-bezier(.22,1,.36,1)}
+#library.open{opacity:1}
+#library[hidden]{display:none}
+.panel{width:min(560px,100%);max-height:82vh;display:flex;flex-direction:column;border-radius:28px 28px 0 0;margin:0;padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px));transform:translateY(100%);transition:transform .5s cubic-bezier(.22,1,.36,1)}
+#library.open .panel{transform:none}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 10px}
+.sheet-head h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.02em}
+#libList{overflow-y:auto;display:flex;flex-direction:column;gap:4px;-webkit-overflow-scrolling:touch}
+.row{display:flex;align-items:center;gap:8px;padding:4px;border-radius:18px;transition:background-color .3s ease}
+.row:hover,.row.active{background:var(--glass-strong)}
+.pick{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:0;background:transparent;color:var(--text);text-align:left;cursor:pointer;border-radius:14px}
+.title{font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:13px;color:var(--muted)}
+.del{border:0;background:transparent;color:var(--muted);font-size:13px;padding:8px 10px;border-radius:12px;cursor:pointer;white-space:nowrap}
+.del.armed{color:var(--text);background:var(--border);font-weight:600}
+.none{color:var(--muted);text-align:center;padding:28px 12px;margin:0}
+
+@keyframes in{from{opacity:0;transform:translateY(14px) scale(.98);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+@keyframes bounce{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-4px);opacity:1}}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+@keyframes drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(3%,-2%,0) scale(1.05)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+#camera{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
+#camera[hidden]{display:none}
+.cam-box{width:min(520px,94vw);padding:12px;border-radius:24px;background:var(--glass-strong);border:1px solid var(--edge);display:flex;flex-direction:column;gap:10px}
+#cam-video{width:100%;border-radius:16px;background:#000}
+.cam-row{display:flex;justify-content:flex-end;gap:8px}
+.pill{border:0;border-radius:999px;padding:8px 16px;font:inherit;background:var(--glass-strong);color:var(--text);cursor:pointer}
+.pill.solid{background:var(--accent);color:var(--accent-ink)}
+.soft{background:var(--glass-strong)!important;color:var(--text)!important}
+#tray{display:flex;gap:8px;padding:0 14px 6px;overflow-x:auto}
+#tray[hidden]{display:none}
+.thumb{position:relative;width:56px;height:56px;border-radius:12px;overflow:hidden;flex:none}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb button{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:20px;padding:0;cursor:pointer}
+.photo{display:block;max-width:100%;border-radius:14px;margin-top:4px}
+#instructions{position:fixed;inset:0;z-index:16;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.2)}
+#instructions[hidden]{display:none}
+#instructions .panel{transform:none}
+.hint{font-size:13px;color:var(--muted);margin:0 8px 10px}
+#instText{width:100%;min-height:160px;border:.5px solid var(--border);border-radius:16px;padding:10px 12px;font:inherit;font-size:16px;background:var(--glass-strong);color:var(--text);resize:vertical;outline:none;margin-bottom:10px}
+</style>
+</head>
+<body>
+<div id="splash" aria-hidden="true">
+  <svg class="stage" viewBox="0 0 120 120">
+    <ellipse id="shadow" cx="60" cy="108" rx="30" ry="6" fill="#000" style="opacity:0"/>
+    <g id="pal">
+      <path id="body" d="" fill="#0a84ff"/>
+      <ellipse cx="46" cy="36" rx="13" ry="7" fill="#fff" opacity=".4" transform="rotate(-22 46 36)"/>
+      <circle class="eye" cx="46" cy="58" r="6.5" fill="#fff"/>
+      <circle class="eye" cx="74" cy="58" r="6.5" fill="#fff"/>
+      <path class="smile" pathLength="1" d="M44 78 Q60 94 76 78" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>
+    </g>
+  </svg>
+  <div class="word">Talking Pal</div>
+</div>
+
+<header>
+  <h1 id="title">Talking Pal</h1>
+  <div class="tools">
+    <button class="ib" id="instBtn" title="Instructions" aria-label="Instructions">⚙</button>
+    <button class="ib" id="libBtn" title="Library" aria-label="Library">☰</button>
+    <button class="ib" id="new" title="Start a new chat" aria-label="New chat">✎</button>
+  </div>
+</header>
+<div id="log"></div>
+<div id="status" role="status"></div>
+<div id="tray" hidden></div>
+<form id="form">
+  <button type="button" class="round soft" id="attach" title="Attach a photo" aria-label="Attach a photo">📎</button>
+  <button type="button" class="round soft" id="cam" title="Take a photo with the camera" aria-label="Take a photo with the camera">📷</button>
+  <input type="file" id="file" accept="image/*" hidden>
+  <textarea id="input" rows="1" placeholder="Ask me anything" aria-label="Message"></textarea>
+  <button type="submit" class="round" id="send" title="Send" aria-label="Send">↑</button>
+</form>
+
+<div id="instructions" hidden>
+  <section class="panel" role="dialog" aria-modal="true" aria-labelledby="instTitle">
+    <div class="sheet-head"><h2 id="instTitle">Instructions</h2><button class="ib" id="closeInst" aria-label="Close instructions">✕</button></div>
+    <p class="hint">Tell the pal how to behave, for example "keep answers short" or "always explain step by step". It applies to every new message.</p>
+    <textarea id="instText" maxlength="2000" placeholder="Describe how the pal should behave"></textarea>
+    <div class="cam-row"><button type="button" class="pill" id="instClear">Clear</button><button type="button" class="pill solid" id="instSave">Save</button></div>
+  </section>
+</div>
+<div id="library" hidden>
+  <section class="panel" role="dialog" aria-modal="true" aria-labelledby="libTitle">
+    <div class="sheet-head">
+      <h2 id="libTitle">Library</h2>
+      <button class="ib" id="closeLib" aria-label="Close library">✕</button>
+    </div>
+    <div id="libList"></div>
+  </section>
+</div>
+
+<div id="camera" hidden>
+  <div class="cam-box">
+    <video id="cam-video" autoplay playsinline muted></video>
+    <div class="cam-row"><button type="button" class="pill" id="cam-cancel">Cancel</button><button type="button" class="pill solid" id="cam-shoot">Take photo</button></div>
+  </div>
+</div>
+<script>
+/* ---------- Loader ---------- */
+const $ = s => document.querySelector(s);
+const splash = $("#splash"), pal = $("#pal"), bodyEl = $("#body"), shadowEl = $("#shadow");
+const PALETTE = ["#0a84ff", "#bf5af2", "#ff375f", "#30d158", "#ff9f0a"];
+const N = 12;
+const ang = i => i / N * Math.PI * 2 - Math.PI / 2;
+const ROUND = Array.from({ length: N }, () => 52);
+const SQUASH = Array.from({ length: N }, (_, i) => 52 + 14 * Math.cos(2 * ang(i)) + 4 * Math.sin(3 * ang(i)));
+const ease = x => 1 - Math.pow(1 - x, 3);
+const easeIO = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const seg = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+
+function blobPath(r){
+  const p = r.map((rad, i) => [60 + rad * Math.cos(ang(i)), 60 + rad * Math.sin(ang(i))]);
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const m0 = mid(p[N - 1], p[0]);
+  let d = "M" + m0[0].toFixed(2) + " " + m0[1].toFixed(2);
+  for(let i = 0; i < N; i++){
+    const c = p[i], m = mid(c, p[(i + 1) % N]);
+    d += "Q" + c[0].toFixed(2) + " " + c[1].toFixed(2) + " " + m[0].toFixed(2) + " " + m[1].toFixed(2);
+  }
+  return d + "Z";
+}
+
+// Five colors in a random order, blended smoothly from one to the next
+const order = [...PALETTE];
+for(let i = order.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+const hexRgb = h => [h.slice(1, 3), h.slice(3, 5), h.slice(5, 7)].map(x => parseInt(x, 16));
+function blend(a, b, k){
+  const A = hexRgb(a), B = hexRgb(b);
+  return "rgb(" + A.map((v, i) => Math.round(v + (B[i] - v) * k)).join(",") + ")";
+}
+bodyEl.setAttribute("fill", order[0]);
+bodyEl.setAttribute("d", blobPath(ROUND));
+
+let t0 = null, outDone = false;
+function frame(now){
+  if(t0 === null) t0 = now;
+  const t = (now - t0) / 1000;
+  let y = 0, s = 1, rot = 0, op = 1, morph = 0, depth = 0;
+
+  // 1. slow entrance from above
+  const e = ease(seg(t, 0, .7));
+  y += (1 - e) * -70; s *= .5 + .5 * e; op = e;
+  // 2. first bounce
+  y += -26 * Math.sin(seg(t, .7, 1.05) * Math.PI);
+  // 3. squash and stretch, then back to round
+  morph = Math.sin(seg(t, 1.05, 1.4) * Math.PI);
+  // 4. second bounce
+  y += -14 * Math.sin(seg(t, 1.4, 1.65) * Math.PI);
+  // 5. comes forward, then rolls over, then lands back
+  if(t < 2.0) depth = easeIO(seg(t, 1.65, 2.0));
+  else if(t < 3.4) depth = 1;
+  else depth = 1 - easeIO(seg(t, 3.4, 3.6));
+  s *= 1 + .25 * depth;
+  // 6. one full roll while the color blends smoothly through all five colors
+  const p = seg(t, 2.0, 3.4);
+  rot = 360 * easeIO(p);
+  const pos = p * (order.length - 1), i0 = Math.min(order.length - 2, Math.floor(pos)), f = pos - i0;
+  bodyEl.setAttribute("fill", blend(order[i0], order[i0 + 1], f * f * (3 - 2 * f)));
+
+  bodyEl.setAttribute("d", blobPath(ROUND.map((r, i) => r + (SQUASH[i] - r) * morph)));
+  pal.setAttribute("transform", "translate(60 " + (60 + y) + ") rotate(" + rot + ") scale(" + s + ") translate(-60 -60)");
+  pal.style.opacity = op;
+  shadowEl.setAttribute("transform", "translate(60 108) scale(" + (1 + .4 * depth) + " 1) translate(-60 -108)");
+  shadowEl.style.opacity = op * (.1 + .12 * depth);
+
+  if(t >= 3.6 && !outDone){ splash.classList.add("out"); outDone = true; }
+  if(t >= 4){ splash.hidden = true; return; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- Chat ---------- */
+const logEl = $("#log"), input = $("#input"), form = $("#form"), sendBtn = $("#send"), statusEl = $("#status"), titleEl = $("#title"), lib = $("#library"), libList = $("#libList");
+const SYSTEM = "You are a friendly, fun talking assistant, similar to ChatGPT. Help with almost anything: questions, writing, planning, study, code, ideas and everyday decisions. Be direct and honest. If something is wrong or a plan has a flaw, say so kindly and clearly, and do not flatter. Use a few fitting emojis in each reply, like 😊 🚀 💡 🎉, but keep answers clear and not cluttered. Put any code, commands or worked-out math in fenced code blocks (three backticks, then the language name), and keep the text around them short. Write short paragraphs, because replies are read aloud. Go deeper when the person asks for detail.";
+let history = [], busy = false, sampleP = null, searchable = null;
+let currentId = null, base = null, dbRef = null, canSave = false, saveChain = Promise.resolve();
+let chats = new Map(), armedId = null, armTimer = null, libOpen = false;
+
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("Timed out")), ms))]);
+const setStatus = t => { statusEl.textContent = t; };
+const scrollEnd = () => { logEl.scrollTop = logEl.scrollHeight; };
+const hasSpeech = "speechSynthesis" in window;
+const newId = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function getSample(){
+  if(!sampleP) sampleP = window.claude ? window.claude.use("sample") : Promise.resolve(null);
+  return sampleP;
+}
+
+// Splits a reply into text and code. Code goes in its own box with a Copy button
+function fillReply(el, text){
+  el.replyText = String(text);
+  el.textContent = "";
+  const parts = String(text).split("```");
+  let hasCode = false;
+  parts.forEach((part, i) => {
+    if(i % 2 === 0){
+      if(part){ const s = document.createElement("span"); s.textContent = part; el.appendChild(s); }
+      return;
+    }
+    hasCode = true;
+    let lang = "", code = part;
+    const nl = part.indexOf("\n");
+    if(nl !== -1){
+      const first = part.slice(0, nl).trim();
+      if(first && first.length <= 20 && first.indexOf(" ") === -1){ lang = first; code = part.slice(nl + 1); }
+    }
+    if(code.endsWith("\n")) code = code.slice(0, -1);
+    el.appendChild(codeBox(lang, code));
+  });
+  el.classList.toggle("has-code", hasCode);
+}
+
+function codeBox(lang, code){
+  const box = document.createElement("div"); box.className = "code";
+  const head = document.createElement("div"); head.className = "code-head";
+  const label = document.createElement("span"); label.textContent = lang || "code";
+  const btn = document.createElement("button"); btn.className = "copy"; btn.type = "button"; btn.textContent = "Copy";
+  btn.onclick = () => copyCode(code, btn);
+  head.append(label, btn);
+  const pre = document.createElement("pre");
+  const c = document.createElement("code"); c.textContent = code;
+  pre.appendChild(c);
+  box.append(head, pre);
+  return box;
+}
+
+async function copyCode(text, btn){
+  try{ await navigator.clipboard.writeText(text); }
+  catch(e){
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); }catch(err){}
+    ta.remove();
+  }
+  btn.textContent = "Copied ✓";
+  setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+}
+
+/* Photos: attach from disk, or take one with the camera */
+let attached = [];
+let canImages = null;
+function renderTray(){
+  const tray = document.getElementById('tray');
+  tray.textContent = '';
+  tray.hidden = attached.length === 0;
+  attached.forEach((a, i) => {
+    const wrap = document.createElement('div'); wrap.className = 'thumb';
+    const im = document.createElement('img'); im.src = a.url; im.alt = 'Attached photo';
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove photo');
+    x.onclick = () => { attached.splice(i, 1); renderTray(); };
+    wrap.append(im, x); tray.appendChild(wrap);
+  });
+}
+function shrink(source, w, h){
+  return new Promise(resolve => {
+    const max = 1280, k = Math.min(1, max / Math.max(w, h));
+    const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+    c.toBlob(blob => resolve(blob), 'image/jpeg', 0.85);
+  });
+}
+async function addPhoto(blob){
+  if(!blob){ setStatus('That photo could not be read.'); return; }
+  if(attached.length >= 3){ setStatus('Up to 3 photos per message.'); return; }
+  attached.push({ blob, url: URL.createObjectURL(blob) }); renderTray();
+}
+let camStream = null;
+async function openCamera(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ setStatus("This browser can't open the camera."); return; }
+  try{ camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+  catch(e){ setStatus(e && e.name === 'NotAllowedError' ? 'Camera permission was blocked.' : 'No camera was found on this device.'); return; }
+  document.getElementById('cam-video').srcObject = camStream;
+  document.getElementById('camera').hidden = false;
+}
+function closeCamera(){
+  if(camStream){ camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  document.getElementById('cam-video').srcObject = null;
+  document.getElementById('camera').hidden = true;
+}
+function wireAttach(){
+  const file = document.getElementById('file');
+  document.getElementById('attach').onclick = () => file.click();
+  file.onchange = () => {
+    const f = file.files && file.files[0]; file.value = '';
+    if(!f) return;
+    const url = URL.createObjectURL(f), img = new Image();
+    img.onload = async () => { await addPhoto(await shrink(img, img.naturalWidth, img.naturalHeight)); URL.revokeObjectURL(url); };
+    img.onerror = () => { setStatus('That file is not a photo I can read.'); URL.revokeObjectURL(url); };
+    img.src = url;
+  };
+  document.getElementById('cam').onclick = openCamera;
+  document.getElementById('cam-cancel').onclick = closeCamera;
+  document.getElementById('cam-shoot').onclick = async () => {
+    const v = document.getElementById('cam-video');
+    if(!v.videoWidth){ setStatus('The camera is still starting. Try again in a second.'); return; }
+    await addPhoto(await shrink(v, v.videoWidth, v.videoHeight));
+    closeCamera();
+  };
+}
+/* Instructions: how the pal should behave, saved privately per person */
+let customInstructions = '';
+function systemText(){ return customInstructions ? SYSTEM + ' The person has also given these instructions for how to behave. Follow them unless they conflict with safety or honesty: ' + customInstructions : SYSTEM; }
+function openInst(){ document.getElementById('instText').value = customInstructions; document.getElementById('instructions').hidden = false; }
+function closeInst(){ document.getElementById('instructions').hidden = true; }
+function saveInst(){
+  customInstructions = document.getElementById('instText').value.trim().slice(0, 2000);
+  closeInst();
+  try{ localStorage.setItem(INST_KEY, customInstructions); setStatus("Instructions saved in this browser."); }
+  catch(e){ setStatus("Instructions could not be saved."); }
+}
+async function loadInst(){
+  try{
+    const snap = await withTimeout(dbRef.doc(base + '/instructions').get(), 10000);
+    const d = snap.exists ? snap.data() : null;
+    customInstructions = d && typeof d.text === 'string' ? d.text.slice(0, 2000) : '';
+  }catch(e){ /* keep whatever is set */ }
+}
+function wireInst(){
+  document.getElementById('instBtn').onclick = openInst;
+  document.getElementById('closeInst').onclick = closeInst;
+  document.getElementById('instClear').onclick = () => { document.getElementById('instText').value = ''; };
+  document.getElementById('instSave').onclick = saveInst;
+  document.getElementById('instructions').addEventListener('click', e => { if(e.target.id === 'instructions') closeInst(); });
+}
+
+/* Triple-tap an answer to hear it read aloud */
+const tapCount = new WeakMap();
+function onAiTap(e){
+  const el = e.currentTarget, now = Date.now();
+  const last = tapCount.get(el) || { n: 0, t: 0 };
+  const n = now - last.t < 600 ? last.n + 1 : 1;
+  tapCount.set(el, { n, t: now });
+  if(n === 2 && hasSpeech && speechSynthesis.speaking){ speechSynthesis.cancel(); tapCount.set(el, { n: 0, t: now }); return; }
+  if(n === 3){ tapCount.set(el, { n: 0, t: now }); speak(el.replyText || el.textContent); }
+}
+
+function sourceBox(sources){
+  const ok = (sources || []).filter(s => s && typeof s.url === "string" && s.url.startsWith("https://"));
+  if(!ok.length) return null;
+  const box = document.createElement("div"); box.className = "src";
+  for(const s of ok){
+    const a = document.createElement("a");
+    a.href = s.url; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "↗ " + (s.title || s.url);
+    box.appendChild(a);
+  }
+  return box;
+}
+
+function bubble(role, text, sources, images){
+  const d = document.createElement("div");
+  d.className = "msg " + (role === "user" ? "user" : "ai");
+  if(role === "user") d.textContent = text; else fillReply(d, text);
+  if(role !== "user") d.addEventListener("click", onAiTap);
+  for(const u of (images || [])){ const im = document.createElement("img"); im.className = "photo"; im.alt = "Photo"; im.src = u; d.appendChild(im); }
+  logEl.appendChild(d);
+  const box = sourceBox(sources);
+  if(box) logEl.appendChild(box);
+  scrollEnd();
+  return d;
+}
+
+function render(){
+  logEl.textContent = "";
+  if(!history.length){
+    logEl.innerHTML = '<div class="empty"><strong>What\'s on your mind? 💭</strong>Type anything. You can triple-tap any answer to hear it read aloud 🔊.</div>';
+    return;
+  }
+  for(const m of history) bubble(m.role === "user" ? "user" : "ai", m.text, m.sources, m.photos);
+  scrollEnd();
+}
+
+// Each saved chat is its own document, so the library can list them all
+function normalize(d){
+  if(!d || !Array.isArray(d.messages)) return null;
+  const messages = d.messages.map(m => ({ role: m.role === "user" ? "user" : "assistant", text: String(m.text || "") }));
+  const first = messages.find(m => m.role === "user");
+  return {
+    id: String(d.id || "chat"),
+    title: String(d.title || (first ? first.text : "New chat")).slice(0, 60),
+    updated: Number(d.updated) || 0,
+    messages
+  };
+}
+
+function openChat(id){
+  const c = chats.get(id);
+  if(!c) return;
+  currentId = id;
+  history = c.messages.map(m => ({ role: m.role, text: m.text }));
+  render();
+  setStatus("");
+}
+
+function startNew(){
+  currentId = newId();
+  history = [];
+  render();
+  setStatus("");
+}
+
+
+const STORAGE_KEY = "talking-pal-chats-v1";
+const INST_KEY = "talking-pal-instructions-v1";
+function loadLocal(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const data = raw ? JSON.parse(raw) : [];
+    chats = new Map(Array.isArray(data) ? data.map(c => [c.id, c]) : []);
+    customInstructions = localStorage.getItem(INST_KEY) || "";
+    const newest = [...chats.values()].sort((a,b) => b.updated-a.updated)[0];
+    if(newest) openChat(newest.id); else startNew();
+    setStatus("Chats saved in this browser.");
+  }catch(e){
+    chats = new Map(); startNew(); setStatus("Local chat storage is unavailable.");
+  }
+}
+function save(){
+  if(!currentId || !history.length) return;
+  const messages = history.slice(-60).map(m => ({ role:m.role, text:String(m.text || "") }));
+  const first = messages.find(m => m.role === "user");
+  const c = { id:currentId, title:(first ? first.text : "New chat").slice(0,60), updated:Date.now(), messages };
+  chats.set(currentId,c);
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify([...chats.values()])); }
+  catch(e){ setStatus("Browser storage is full; chats may not be saved."); }
+}
+function deleteChat(id){
+  chats.delete(id);
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify([...chats.values()])); }catch(e){}
+  if(id === currentId) startNew();
+  renderLib();
+}
+
+function speak(text){
+  if(!hasSpeech) return;
+  speechSynthesis.cancel();
+  // Strip emojis and markdown symbols so the voice doesn't read them out
+  const clean = text.replace(/```.*?```/gs, " code on screen. ").replace(/\p{Extended_Pictographic}/gu, "").replace(/[*#_`>]/g, "").slice(0, 3000);
+  const u = new SpeechSynthesisUtterance(clean);
+  u.lang = navigator.language || "en-US";
+  u.onstart = () => titleEl.classList.add("talk");
+  u.onend = u.onerror = () => titleEl.classList.remove("talk");
+  speechSynthesis.speak(u);
+}
+
+function explain(e, aborted){
+  if(aborted) return "Stopped. ✋";
+  if(e && e.code === "rate_limited") return "Too many requests. Wait a moment and send again. ⏳";
+  if(e && e.code === "not_granted") return "Chat was not allowed for this page.";
+  return (e && e.message) || "Something went wrong. Your message is back in the box. 😅";
+}
+
+let abortCtl = null;
+async function send(raw){
+  const text = raw.trim();
+  if((!text && !attached.length) || busy) return;
+  busy = true;
+  sendBtn.textContent = "■"; sendBtn.title = "Stop"; sendBtn.setAttribute("aria-label", "Stop");
+  input.value = ""; resize();
+  const blobs = attached.map(a => a.blob); const previews = attached.map(a => a.url); attached = []; renderTray();
+  const shown = text || "What is in this photo?";
+  history.push({ role: "user", text: shown, photos: previews });
+  bubble("user", shown, null, previews);
+  const pending = bubble("assistant", "");
+  pending.classList.add("thinking");
+  pending.innerHTML = "<i></i><i></i><i></i>";
+
+  let msgs = history.slice(-30).map(m => ({ role: m.role, content: m.text }));
+  while(msgs.length && msgs[0].role !== "user") msgs.shift();
+  msgs[0] = { role: "user", content: systemText() + "\n\n" + msgs[0].content };
+
+  abortCtl = new AbortController();
+  let partial = "";
+  try{
+    const photoData = await Promise.all(blobs.map(blob => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    })));
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: abortCtl.signal,
+      body: JSON.stringify({
+        messages: msgs.map(m => ({ role: m.role, content: m.content })),
+        photos: photoData
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok) throw new Error(data.error || "AI request failed. Check your API setup.");
+    const reply = String(data.reply || "").trim() || "No reply came back. Try again. 🙏";
+    const sources = [];
+    fillReply(pending, reply); pending.classList.remove("thinking");
+    const box = sourceBox(sources); if(box) logEl.appendChild(box);
+    history.push({ role: "assistant", text: reply, sources });
+    save();
+  }catch(e){
+    const aborted = !!(abortCtl && abortCtl.signal.aborted);
+    const keep = partial || (e && typeof e.text === "string" ? e.text : "");
+    if(keep){
+      history.push({ role: "assistant", text: keep });
+      save();
+    } else {
+      history.pop();
+      input.value = text; resize();
+    }
+    render();
+    setStatus(explain(e, aborted));
+  }finally{
+    busy = false; abortCtl = null;
+    sendBtn.textContent = "↑"; sendBtn.title = "Send"; sendBtn.setAttribute("aria-label", "Send");
+  }
+}
+
+/* ---------- Library ---------- */
+function renderLib(){
+  libList.textContent = "";
+  const list = [...chats.values()].filter(c => c.messages.length).sort((a, b) => b.updated - a.updated);
+  if(!list.length){
+    const p = document.createElement("p"); p.className = "none";
+    p.textContent = "No saved chats yet. Start talking and they'll show up here 💬";
+    libList.appendChild(p);
+    return;
+  }
+  for(const c of list){
+    const row = document.createElement("div");
+    row.className = "row" + (c.id === currentId ? " active" : "");
+    const pick = document.createElement("button");
+    pick.className = "pick";
+    const t = document.createElement("span"); t.className = "title"; t.textContent = c.title;
+    const meta = document.createElement("span"); meta.className = "meta";
+    const when = c.updated ? new Date(c.updated).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Earlier";
+    meta.textContent = when + " · " + c.messages.length + " messages";
+    pick.append(t, meta);
+    pick.onclick = () => { if(busy) return; openChat(c.id); closeLib(); };
+    const del = document.createElement("button");
+    del.className = "del"; del.textContent = "Delete";
+    del.onclick = () => onDelete(c.id, del);
+    row.append(pick, del);
+    libList.appendChild(row);
+  }
+}
+
+// Two taps to delete, so one accidental tap can't remove a chat
+function onDelete(id, btn){
+  if(armedId !== id){
+    disarm();
+    armedId = id;
+    btn.textContent = "Tap again"; btn.classList.add("armed");
+    armTimer = setTimeout(disarm, 3000);
+    return;
+  }
+  disarm();
+  deleteChat(id);
+}
+function disarm(){
+  clearTimeout(armTimer);
+  armedId = null;
+  const b = libList.querySelector(".del.armed");
+  if(b){ b.textContent = "Delete"; b.classList.remove("armed"); }
+}
+
+function openLib(){
+  if(busy){ setStatus("Wait for the reply first. ⏳"); return; }
+  renderLib();
+  lib.hidden = false;
+  libOpen = true;
+  requestAnimationFrame(() => requestAnimationFrame(() => lib.classList.add("open")));
+}
+function closeLib(){
+  libOpen = false;
+  disarm();
+  lib.classList.remove("open");
+  setTimeout(() => { if(!libOpen) lib.hidden = true; }, 500);
+}
+$("#libBtn").onclick = openLib;
+$("#closeLib").onclick = closeLib;
+lib.addEventListener("click", e => { if(e.target === lib) closeLib(); });
+document.addEventListener("keydown", e => { if(e.key === "Escape" && libOpen) closeLib(); });
+
+form.onsubmit = e => {
+  e.preventDefault();
+  if(busy){ if(abortCtl) abortCtl.abort(); return; }
+  send(input.value);
+};
+input.onkeydown = e => {
+  if(e.key === "Enter" && !e.shiftKey && !e.isComposing && !busy){ e.preventDefault(); form.requestSubmit(); }
+};
+input.oninput = resize;
+function resize(){ input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 120) + "px"; }
+
+// Starting a new chat keeps the old one in the library
+$("#new").onclick = () => { if(busy || !history.length) return; startNew(); };
+
+wireAttach();
+wireInst();
+render();
+loadLocal();
+</script>
+</body>
+</html>
